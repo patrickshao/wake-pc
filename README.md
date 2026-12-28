@@ -36,9 +36,18 @@ an unknown-publisher or reputation warning. Download only from this repository's
 releases and compare the file's SHA-256 with its accompanying `.sha256` file.
 Checksums detect file changes; they are not publisher signatures.
 
-The update URL becomes available when the first public release is published.
-Use **Copy update URL** in the plugin for later updates. Installation is manual;
-this project is not listed in the Decky store.
+## Updating
+
+- **Decky plugin.** Choose **Copy update URL** in Wake PC and paste it into
+  **Install Plugin from URL**. If you have 1.0.0, use this manual step once
+  to install 1.0.1 or later. Starting with 1.0.1, the ZIP includes the repository
+  URL DeckyHub uses to identify your installation and offer updates.
+- **Windows companion.** Run the latest installer over the existing installation.
+  Upgrading from 1.1.0 keeps your paired devices. If you are coming from 1.0.0,
+  pair each device again once because settings moved into your Windows profile.
+
+The plugin and companion have separate versions. A companion update alone
+doesn't require reinstalling the plugin.
 
 ## Behavior and defaults
 
@@ -73,7 +82,7 @@ Requirements:
 - Node.js 22 or newer (CI uses 24.16.0)
 - pnpm 9 (the version recommended by the Decky template)
 - Python 3.10 or newer for backend tests
-- On Windows, .NET SDK 10.0.302 (pinned by `global.json`) and Inno Setup 7.0.2
+- On Windows, .NET SDK 10.0.405 (pinned by `global.json`) and Inno Setup 7.0.2
   for Sleep Bridge releases
 
 ```sh
@@ -89,14 +98,11 @@ The frontend is written to `dist/index.js`. `pnpm run package` builds the Decky 
 without requiring Windows.
 `pnpm run package:release` additionally packages a previously built companion:
 
-- `out/wake-pc-v1.0.0.zip` for Decky on SteamOS handhelds.
-- `out/wake-pc-sleep-bridge-v1.1.0-setup.exe` for the Windows gaming PC.
+- `out/wake-pc-v1.0.1.zip` for Decky on SteamOS handhelds.
+- `out/wake-pc-sleep-bridge-v1.1.1-setup.exe` for the Windows gaming PC.
 
-The first public release is 1.0.0 for both components; earlier 1.x builds were
-private development versions. The two products version independently:
-`package.json` is the Decky plugin version,
-while `windows-native/version.txt` is the Windows companion version. A companion-only
-release does not require reinstalling the Decky plugin.
+The Decky plugin version is in `package.json` and the Windows companion version
+is in `windows-native/version.txt`.
 
 No Docker is required. The Decky backend uses only Python standard-library
 capabilities. The optional Windows companion is a self-contained .NET 10 Windows
@@ -163,9 +169,10 @@ the optional **Sleep PC** action or the guided setup/status view.
    in Decky. On **How to set up**, follow the short wired-network steps.
 5. Choose **Save changes** and test Wake PC.
 
-To add **Sleep PC**, choose **Pair for Sleep…** in Windows and enter the displayed
-six-digit code in Decky. Repeat **Pair another for Sleep…** for each additional
-device. Updating in place keeps saved setup and paired devices.
+To add **Sleep PC**, start **Wake PC Companion** from Start if its tray icon is
+missing. Choose **Pair for Sleep…** in Windows and enter the six-digit code in
+Decky. Finish pairing each device before choosing **Pair another for Sleep…**.
+Each new code replaces the previous unused code and expires after 30 minutes.
 
 The companion starts quietly. If a router reset changes the PC address, open **Setup
 & status…**; it will show the change and what to update. **Advanced diagnostics…**
@@ -199,7 +206,7 @@ with `dist/index.js`, `main.py`, `py_modules/wakepc.py`, and the manifests.
 
 ### Install from a hosted ZIP
 
-1. Put `out/wake-pc-v1.0.0.zip` at a direct HTTPS URL you control.
+1. Put `out/wake-pc-v1.0.1.zip` at a direct HTTPS URL you control.
 2. In Gaming Mode, open **Decky → Settings → Install Plugin from URL**.
 3. Enter the direct ZIP URL and install it.
 4. Open **Decky → Wake PC**, enter the host settings, and select **Save changes**.
@@ -211,10 +218,10 @@ Decky's own documentation warns against installing plugins from untrusted URLs.
 With SSH enabled on the SteamOS device, copy and extract the ZIP:
 
 ```sh
-scp out/wake-pc-v1.0.0.zip deck@steamdeck.local:/tmp/
+scp out/wake-pc-v1.0.1.zip deck@steamdeck.local:/tmp/
 ssh deck@steamdeck.local
 sudo rm -rf /home/deck/homebrew/plugins/wake-pc
-sudo bsdtar -xf /tmp/wake-pc-v1.0.0.zip -C /home/deck/homebrew/plugins
+sudo bsdtar -xf /tmp/wake-pc-v1.0.1.zip -C /home/deck/homebrew/plugins
 sudo chown -R deck:deck /home/deck/homebrew/plugins/wake-pc
 sudo systemctl restart plugin_loader
 ```
@@ -235,8 +242,10 @@ user-only (`0600`) permissions. The plugin's uninstall hook removes it.
 Open **Decky → Settings → Plugins**, select **Wake PC**, and choose **Uninstall**.
 The plugin removes its Decky configuration in the uninstall hook. If the Windows
 companion was installed, remove **Wake PC Companion** from Windows **Settings → Apps →
-Installed apps**. Its uninstaller removes the startup entry, firewall rule, URL
-reservation, key, files, and log.
+Installed apps**. Its uninstaller removes the program, startup entry, firewall
+rule and URL reservation. Settings, encrypted pairing keys and logs remain in
+`%LOCALAPPDATA%\WakePcSleepBridge`. To erase them, delete that folder in your
+Windows profile after uninstalling.
 
 For a development copy installed over SSH:
 
@@ -285,8 +294,9 @@ Common checks:
 - **Sleep PC does not appear:** open **Setup & status…** from the Windows notification-
   area icon, choose **Pair for Sleep…**, then enter its six-digit code in the
   **Sleep PC** section and select **Pair for Sleep**.
-- **Pairing code rejected:** use the Windows notification-area icon to request a
-  fresh 30-minute code. Ten incorrect attempts lock the current code.
+- **Pairing code rejected:** ten incorrect attempts lock the code. In companion
+  1.1.1 or later, choose **Pair for Sleep…** or **Pair another for Sleep…** again
+  for a fresh code. On older versions, wait for the locked code to expire first.
 
 ## TCP status limitation
 

@@ -410,6 +410,41 @@ class WakePcTests(unittest.TestCase):
             Path(directory, "config.json").write_text("{not json", encoding="utf-8")
             self.assertEqual(ConfigStore(directory).load()["pc_name"], "Gaming PC")
 
+    def test_invalid_encoding_loads_defaults(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = ConfigStore(directory)
+            store.path.write_bytes(b'{"mac_address":"\xff"}')
+            self.assertEqual(store.load()["mac_address"], "")
+
+    def test_damaged_pairing_does_not_block_wake_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = ConfigStore(directory)
+            for damaged in ({"sleep_secret": "bad"}, {"sleep_device_id": "bad"}):
+                with self.subTest(damaged=damaged):
+                    store.path.write_text(json.dumps({
+                        "mac_address": "00:11:22:33:44:55",
+                        "host_ip": "192.0.2.1",
+                        "sleep_enabled": True,
+                        "sleep_secret": "ab" * 32,
+                        **damaged,
+                    }), encoding="utf-8")
+                    settings = public_config(store.load())
+                    self.assertFalse(settings["sleep_enabled"])
+                    self.assertFalse(settings["sleep_paired"])
+                    settings["host_ip"] = "192.0.2.2"
+                    saved = store.save(settings)
+                    self.assertEqual(saved["host_ip"], "192.0.2.2")
+                    self.assertEqual(saved["mac_address"], "00:11:22:33:44:55")
+
+    def test_fractional_port_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ConfigError, "Wake UDP port"):
+                ConfigStore(directory).save({
+                    "mac_address": "00:11:22:33:44:55",
+                    "status_enabled": False,
+                    "wake_port": 9.5,
+                })
+
     def test_bad_persisted_fields_are_sanitized_independently(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, "config.json").write_text(

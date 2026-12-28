@@ -50,7 +50,9 @@ that harder but cannot rule it out, and no tool here proves a package is benign.
 
 The official `@decky/rollup` preset brings in deprecated build-only packages such as
 `glob` and `rimraf`. Keep the preset anyway: replacing it adds more compatibility risk
-than they do. pnpm stays on version 9 for Decky's documented build compatibility, and
+than they do. A scoped override pins the preset's `@rollup/plugin-commonjs` to
+28.0.9 to remove the affected `glob`, `minimatch` and `cross-spawn` versions.
+Review that override when the preset updates. pnpm stays on version 9 for Decky's documented build compatibility, and
 because npm retired the audit endpoint it uses, the scan calls npm's bulk advisory
 endpoint directly.
 

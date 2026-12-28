@@ -24,7 +24,7 @@ executable owns those two bounded operations.
 | Resource | Owner and lifecycle |
 | --- | --- |
 | `C:\Program Files\Wake PC Sleep Bridge\WakePcBridge.exe` | Inno `[Files]`; replaced on upgrade and removed on uninstall |
-| `%LOCALAPPDATA%\WakePcSleepBridge` | Created per user by the non-elevated app; contains nonsecret settings, current-user DPAPI ciphertext, and logs; removed on uninstall |
+| `%LOCALAPPDATA%\WakePcSleepBridge` | The app stores settings, encrypted pairing keys and logs here for each user. Uninstall preserves this folder. |
 | Add/Remove Programs entry | Inno, keyed by stable AppId `{EE345E29-5C07-44F9-A41B-5826C96C6356}` |
 | HKLM Run value `WakePcSleepBridge` | Inno `[Registry]`; launches `supervise`; removed on uninstall |
 | HTTP URL ACL `http://+:47653/` | `configure-system`; grants execute to built-in Users; removed by `unconfigure-system` |
@@ -71,11 +71,13 @@ No Windows service, scheduled task, shell, PowerShell process, or reboot is requ
    commits from the Ready page, before Restart Manager scans in-use files. Silent
    setup performs the same stop during preparation. Restart Manager remains a
    fallback, and the finish action starts the updated pair again.
-5. Setup uses the standard Program Files location without asking for an install
-   directory, then installs the native executable and data-directory ACL.
-6. `configure-system` runs elevated, performs pure self-tests, creates or preserves
-   nonsecret configuration, replaces its fixed URL ACL and firewall rule, and
-   verifies both. A fresh install does not create plaintext credentials.
+5. Setup installs the native executable in the standard Program Files location.
+6. `configure-system` runs elevated, performs self-tests and checks the HTTP.sys
+   reservation and Windows Firewall rule independently. Setup keeps each correct
+   entry, creates missing entries and replaces incorrect ones. Duplicate rules
+   named `Wake PC Sleep Bridge` are replaced with one rule. Setup verifies both
+   entries after repairs. If a repair fails, cleanup removes only entries added
+   by that attempt. The elevated command never reads user settings.
 7. Inno writes the startup value, bridge and setup-guide Start Menu shortcuts, and
    uninstall metadata.
 8. The finish page points to **Setup & status…** in the tray, then offers to launch

@@ -33,10 +33,11 @@ def configure(store: ConfigStore) -> dict:
     candidate["pc_name"] = prompt("PC name", "pc_name")
     candidate["mac_address"] = prompt("Ethernet MAC address", "mac_address")
     candidate["host_ip"] = prompt("PC IPv4 address", "host_ip")
-    candidate["broadcast_address"] = prompt(
-        "LAN broadcast address (optional; blank uses 255.255.255.255)",
+    broadcast = prompt(
+        "LAN broadcast address (Enter keeps current, '-' resets to 255.255.255.255)",
         "broadcast_address",
     )
+    candidate["broadcast_address"] = "" if broadcast == "-" else broadcast
     candidate["status_enabled"] = True
     result = store.save(candidate)
     print(f"Saved settings to {store.path}")

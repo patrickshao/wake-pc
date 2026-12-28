@@ -127,7 +127,7 @@ def _ipv4(value: Any, field_name: str, *, optional: bool = False) -> str:
 
 
 def _port(value: Any, field_name: str) -> int:
-    if isinstance(value, bool):
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
         raise ConfigError(f"{field_name} must be between 1 and 65535.")
     try:
         port = int(value)
@@ -223,6 +223,7 @@ def sanitize_loaded_config(value: dict[str, Any]) -> dict[str, Any]:
         sleep_device_id = "primary"
     if not sleep_secret:
         sleep_device_id = ""
+        sleep_enabled = False
 
     return {
         "pc_name": pc_name,
@@ -324,7 +325,7 @@ class ConfigStore:
             if not isinstance(loaded, dict):
                 return DEFAULT_CONFIG.copy()
             return sanitize_loaded_config(loaded)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return DEFAULT_CONFIG.copy()
 
     def save(self, value: dict[str, Any]) -> dict[str, Any]:

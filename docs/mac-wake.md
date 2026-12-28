@@ -13,7 +13,9 @@ python3 mac/install.py
 ```
 
 Enter the Windows PC's MAC and IP addresses from **Wake PC Companion → Setup &
-status → Status**. Reserve the PC's IP in your router.
+status → Status**. Reserve the PC's IP in your router. At the broadcast address
+prompt, press Enter to keep your saved value or type `-` to reset it to the
+default (`255.255.255.255`).
 
 The installer copies the command to `~/.local/bin/wake-pc` and its standalone
 runtime to `~/.local/share/wake-pc`. It needs no pip dependencies or background

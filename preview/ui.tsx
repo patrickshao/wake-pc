@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-export const staticClasses = { Title: "title" };
 export const PanelSection = ({ title, children }: { title: string; children: ReactNode }) => <section><h2>{title}</h2>{children}</section>;
 export const PanelSectionRow = ({ children }: { children: ReactNode }) => <div className="row">{children}</div>;
 export const Field = ({ label, children }: { label: string; children: ReactNode; bottomSeparator?: string }) => <div className="field"><span>{label}</span>{children}</div>;

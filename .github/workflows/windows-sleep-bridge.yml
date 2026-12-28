@@ -98,15 +98,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          plugin_version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
           bridge_version=$(tr -d '\r\n' < windows-native/version.txt)
-          python3 scripts/validate_package.py --static "out/wake-pc-v$plugin_version.zip" \
-            "out/wake-pc-sleep-bridge-v$bridge_version-setup.exe" "$bridge_version"
-          cd out
-          sha256sum --check wake-pc-*.sha256
-          cp "wake-pc-sleep-bridge-v$bridge_version-setup.exe" wake-pc-sleep-bridge-latest-setup.exe
-          python3 ../scripts/write_sha256.py wake-pc-sleep-bridge-latest-setup.exe \
-            wake-pc-sleep-bridge-latest-setup.exe.sha256
+          cp "out/wake-pc-sleep-bridge-v$bridge_version-setup.exe" out/wake-pc-sleep-bridge-latest-setup.exe
+          python3 scripts/write_sha256.py out/wake-pc-sleep-bridge-latest-setup.exe \
+            out/wake-pc-sleep-bridge-latest-setup.exe.sha256
+          python3 scripts/validate_release.py out
       - name: Upload complete release assets
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

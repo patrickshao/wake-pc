@@ -4,7 +4,7 @@
 without it; the companion adds authenticated on-demand sleep plus setup/status
 tools. It is a .NET 10 `net10.0-windows` self-contained, single-file
 `win-x64` Windows-subsystem application. It has no console or main window. A custom
-notification-area icon shows **Wake PC Companion 1.1.0 — Running** and provides
+notification-area icon shows **Wake PC Companion 1.1.1 — Running** and provides
 **Setup & status…**, one **Advanced diagnostics…** action, and **Exit until next
 sign-in**. Pairing lives only in Setup & status.
 Startup is silent: the icon does
@@ -67,13 +67,12 @@ From Windows PowerShell:
 
 ```powershell
 .\windows-native\scripts\bootstrap-inno.ps1
-.\windows-native\scripts\integration-test.ps1 -DotNet .\.dotnet-sdk\dotnet.exe
-.\windows-native\scripts\build.ps1 `
-  -DotNet .\.dotnet-sdk\dotnet.exe `
-  -InnoCompiler .\.inno-setup\ISCC.exe
+.\windows-native\scripts\build.ps1 -InnoCompiler .\.inno-setup\ISCC.exe
 ```
 
-The build requires the pinned Inno Setup 7.0.2 compiler. It publishes the native
+The build uses the SDK pinned in `global.json` and Inno Setup 7.0.2. If the SDK
+is local, pass `-DotNet .\.dotnet-sdk\dotnet.exe` to the build script. It restores
+locked dependencies, runs the loopback tests, publishes the native
 single-file runtime, runs its side-effect-free self-test, compiles the standard
 Setup.exe, and writes SHA-256 sidecars under the ignored
 `windows-native\artifacts` directory.
@@ -89,8 +88,9 @@ authenticated `POST /v1/sleep`. It rejects request bodies, query strings, unknow
 routes, stale timestamps, malformed nonces, invalid HMACs, and replays. Status
 returns only the nonsecret build version and never invokes power control. Inno owns
 files, ACLs, upgrades, the machine Run entry, and uninstall. The bridge owns only two
-explicit elevated registration commands; they invoke fixed `netsh.exe` operations
-without a shell or user-controlled command strings.
+explicit elevated registration commands. Setup inspects Windows Firewall through
+`INetFwPolicy2` and checks the HTTP.sys reservation separately. It uses fixed
+`netsh.exe` arguments for changes, preserving matching registrations on upgrade.
 
 The per-device key registry, active one-time pairing code, its hash, and expiry are
 serialized together and encrypted with Windows DPAPI using `CurrentUser`. A fresh

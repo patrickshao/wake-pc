@@ -5,7 +5,6 @@ import {
   PanelSectionRow,
   TextField,
   ToggleField,
-  staticClasses,
 } from "@decky/ui";
 import { callable, definePlugin, toaster } from "@decky/api";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -89,7 +88,7 @@ const INITIAL_LOAD_ATTEMPTS = 3;
 const BACKEND_ACTION_TIMEOUT_MS = 5000;
 const STATUS_CHECK_TIMEOUT_MS = 4000;
 const RELEASE_UPDATE_URL = "https://github.com/patrickshao/wake-pc/releases/latest/download/wake-pc-latest.zip";
-const PLUGIN_VERSION = "1.0.0";
+const PLUGIN_VERSION = "1.0.1";
 
 const STATUS_COLORS: Record<HostStatus, string> = {
   Unknown: "#8b929a",
@@ -314,6 +313,7 @@ function Content() {
     key: Key,
     value: DraftConfig[Key],
   ) => {
+    clearSleepConfirmation();
     draftEdited.current = true;
     setDraft((current) => ({ ...current, [key]: value }));
   };
@@ -552,6 +552,10 @@ function Content() {
   };
 
   const pair = async () => {
+    clearSleepConfirmation();
+    pollGeneration.current += 1;
+    setStatus("Unknown");
+    setStatusMessage("Pairing…");
     setPairing(true);
     try {
       const result = await withTimeout(
@@ -570,6 +574,7 @@ function Content() {
         draftEdited.current = false;
         setConfig(result.config);
         setDraft(toDraft(result.config));
+        setVersionRefresh((current) => current + 1);
         setPairingCode("");
         setShowPairing(false);
         setStatusMessage("Sleep control paired.");
@@ -871,7 +876,7 @@ function Content() {
 
 export default definePlugin(() => ({
   name: "Wake PC",
-  titleView: <div className={staticClasses.Title}>Wake PC</div>,
+  titleView: <>Wake PC</>,
   content: <Content />,
   icon: <ComputerIcon />,
 }));

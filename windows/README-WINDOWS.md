@@ -20,9 +20,13 @@ warning; signing is not required to build or release this project.
    in Decky, or run `wake-pc setup` on your Mac.
 6. Choose **Save changes** and test Wake PC.
 
-Pairing is optional and only enables **Sleep PC**. Choose **Pair for Sleep…**, then
-enter the six-digit code in Decky or run `wake-pc pair` on your Mac. Use **Pair another for Sleep…** for each additional
-device. Codes expire after 30 minutes and work once. Updating in place preserves
+Pairing is optional and only enables **Sleep PC**. If the tray icon is missing,
+start **Wake PC Companion** from Start. Choose **Pair for Sleep…**, then
+enter the six-digit code in Decky or run `wake-pc pair` on your Mac. Use **Pair
+another for Sleep…** for each additional device. Each press replaces any
+unused or locked code. Codes expire after 30 minutes and work once.
+
+Updating in place preserves
 saved setup and paired devices; do not uninstall first. Upgrading from 1.0.0 is the one
 exception: its data folder moved, so pair your devices again once.
 
@@ -30,19 +34,22 @@ Setup installs the app under Program Files, keeps nonsecret settings, DPAPI-encr
 credentials, and the log in each user's local app data, adds an Add/Remove Programs entry, and
 starts it for signed-in Windows users through the standard machine Run key. It
 creates one HTTP.sys URL reservation and one inbound Windows Firewall rule for TCP
-`47653`, restricted to the local subnet on Private and Public profiles.
+`47653`, restricted to the local subnet on Private and Public profiles. Updates
+keep both entries when they match these settings and repair them independently.
+Windows still asks for administrator approval to update files in Program Files
+and the machine-wide startup entry.
 
 Interactive setup has no separate checkbox or license agreement page. For unattended
 deployment, trusted-network confirmation must be explicit:
 
 ```text
-wake-pc-sleep-bridge-v1.1.0-setup.exe /VERYSILENT /NORESTART /TRUSTEDNETWORK=1
+wake-pc-sleep-bridge-v1.1.1-setup.exe /VERYSILENT /NORESTART /TRUSTEDNETWORK=1
 ```
 
 ## Use
 
 The notification-area tooltip includes the installed version, for example
-**Wake PC Companion 1.1.0 — Running**. Right-click
+**Wake PC Companion 1.1.1 — Running**. Right-click
 the icon to:
 
 - see whether Wake is ready and Sleep PC is enabled;

@@ -85,7 +85,7 @@ public sealed class BridgeCredentials
 
             if (config.SecretHex.Length == 0)
             {
-                CredentialPayload created = CreateFreshPayload();
+                CredentialPayload created = WithNewPairingCode(new CredentialPayload());
                 BridgeConfig createdConfig = ProtectConfig(config, created);
                 BridgeConfig.SaveAtomically(configPath, createdConfig);
                 return new BridgeCredentials(createdConfig, created);
@@ -120,30 +120,12 @@ public sealed class BridgeCredentials
         }
     }
 
-    public static BridgeCredentials EnsureActivePairingCode(string configPath)
+    public static BridgeCredentials IssuePairingCode(string configPath)
     {
         lock (Gate)
         {
             BridgeCredentials current = LoadWithoutLock(configPath);
-            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (current.PairingCode.Length == 6 &&
-                current.PairingExpiresUtc > now)
-            {
-                return current;
-            }
-
-            string pairingCode = RandomNumberGenerator
-                .GetInt32(100_000, 1_000_000)
-                .ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
-            var payload = new CredentialPayload
-            {
-                Devices = current._payload.Devices,
-                PairingCodeHash = HashPairingCode(pairingCode),
-                PairingExpiresUtc = DateTimeOffset.UtcNow
-                    .AddMinutes(30)
-                    .ToUnixTimeSeconds(),
-                PairingCode = pairingCode,
-            }.Validate();
+            CredentialPayload payload = WithNewPairingCode(current._payload);
             BridgeConfig updated = ProtectConfig(current.Config, payload);
             BridgeConfig.SaveAtomically(configPath, updated);
             return new BridgeCredentials(updated, payload);
@@ -323,15 +305,23 @@ public sealed class BridgeCredentials
             PairingCode = legacy.PairingCode,
         }.Validate();
 
-    private static CredentialPayload CreateFreshPayload()
+    private static CredentialPayload WithNewPairingCode(CredentialPayload current)
     {
-        string pairingCode = RandomNumberGenerator
-            .GetInt32(100_000, 1_000_000)
-            .ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+        // The listener resets a locked code only when its hash changes.
+        string pairingCode;
+        string hash;
+        do
+        {
+            pairingCode = RandomNumberGenerator
+                .GetInt32(100_000, 1_000_000)
+                .ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+            hash = HashPairingCode(pairingCode);
+        } while (hash == current.PairingCodeHash);
+
         return new CredentialPayload
         {
-            Devices = [],
-            PairingCodeHash = HashPairingCode(pairingCode),
+            Devices = current.Devices,
+            PairingCodeHash = hash,
             PairingExpiresUtc = DateTimeOffset.UtcNow
                 .AddMinutes(30)
                 .ToUnixTimeSeconds(),

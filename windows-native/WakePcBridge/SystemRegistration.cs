@@ -7,6 +7,9 @@ internal static class SystemRegistration
 {
     public const string FirewallRuleName = "Wake PC Sleep Bridge";
     public const string LegacyTaskName = "Wake PC Sleep Bridge";
+    private const string UrlAcl = "D:(A;;GX;;;BU)";
+
+    internal enum RegistrationState { Missing, Current, Mismatched }
 
     public static int Configure()
     {
@@ -16,38 +19,55 @@ internal static class SystemRegistration
         StopOtherBridgeProcesses();
         DeleteLegacyScheduledTask();
 
-        DeleteNetworkRegistration(port);
+        // Inspect both before changing either. A failed query must not trigger a reset.
+        RegistrationState firewall = GetFirewallState(port);
+        RegistrationState url = GetUrlState(port);
+        if (firewall == RegistrationState.Current && url == RegistrationState.Current)
+        {
+            return 0;
+        }
+
+        bool addedUrl = false;
+        bool addedFirewall = false;
         try
         {
-            RunNetsh(
-                [
-                    "http",
-                    "add",
-                    "urlacl",
-                    $"url=http://+:{port}/",
-                    "sddl=D:(A;;GX;;;BU)",
-                ]);
-            RunNetsh(
-                [
-                    "advfirewall",
-                    "firewall",
-                    "add",
-                    "rule",
-                    $"name={FirewallRuleName}",
-                    "dir=in",
-                    "action=allow",
-                    "enable=yes",
-                    "protocol=TCP",
-                    $"localport={port}",
-                    "remoteip=LocalSubnet",
-                    "profile=private,public",
-                ]);
+            if (url != RegistrationState.Current)
+            {
+                if (url == RegistrationState.Mismatched)
+                {
+                    DeleteUrl(port);
+                }
+                RunNetsh(["http", "add", "urlacl", $"url=http://+:{port}/", $"sddl={UrlAcl}"]);
+                addedUrl = true;
+            }
+            if (firewall != RegistrationState.Current)
+            {
+                if (firewall == RegistrationState.Mismatched)
+                {
+                    DeleteFirewall();
+                }
+                RunNetsh(
+                    [
+                        "advfirewall", "firewall", "add", "rule",
+                        $"name={FirewallRuleName}", "dir=in", "action=allow",
+                        "enable=yes", "protocol=TCP", $"localport={port}",
+                        "remoteip=LocalSubnet", "profile=private,public",
+                    ]);
+                addedFirewall = true;
+            }
             VerifyNetworkRegistration(port);
             return 0;
         }
         catch
         {
-            DeleteNetworkRegistration(port);
+            if (addedFirewall)
+            {
+                DeleteFirewall(ignoreFailure: true);
+            }
+            if (addedUrl)
+            {
+                DeleteUrl(port, ignoreFailure: true);
+            }
             throw;
         }
     }
@@ -57,50 +77,90 @@ internal static class SystemRegistration
         RequireAdministrator();
         StopOtherBridgeProcesses();
         DeleteLegacyScheduledTask();
-        DeleteNetworkRegistration(BridgeConfig.DefaultPort);
+        DeleteFirewall(ignoreFailure: true);
+        DeleteUrl(BridgeConfig.DefaultPort, ignoreFailure: true);
         return 0;
+    }
+
+    private static RegistrationState GetFirewallState(int port)
+    {
+        // INetFwPolicy2 gives typed values independent of the Windows display language.
+        // Item(name) alone would miss duplicate rules with the same display name.
+        Type policyType = Type.GetTypeFromProgID("HNetCfg.FwPolicy2", throwOnError: true)!;
+        dynamic policy = Activator.CreateInstance(policyType)!;
+        return ClassifyFirewallRules((System.Collections.IEnumerable)policy.Rules, port);
+    }
+
+    internal static RegistrationState ClassifyFirewallRules(System.Collections.IEnumerable rules, int port)
+    {
+        bool found = false;
+        foreach (dynamic rule in rules)
+        {
+            if (!string.Equals((string)rule.Name, FirewallRuleName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (found || !MatchesFirewallRule((object)rule, port))
+            {
+                return RegistrationState.Mismatched;
+            }
+            found = true;
+        }
+        return found ? RegistrationState.Current : RegistrationState.Missing;
+    }
+
+    private static bool MatchesFirewallRule(dynamic rule, int port)
+    {
+        const int inbound = 1, allow = 1, privateAndPublic = 2 | 4;
+        return rule.Enabled && rule.Direction == inbound && rule.Action == allow &&
+            rule.Profiles == privateAndPublic &&
+            rule.Protocol == (int)System.Net.Sockets.ProtocolType.Tcp &&
+            rule.LocalPorts == port.ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+            rule.RemotePorts == "*" && rule.LocalAddresses == "*" &&
+            string.Equals((string?)rule.RemoteAddresses, "LocalSubnet", StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrEmpty((string?)rule.ApplicationName) &&
+            string.IsNullOrEmpty((string?)rule.ServiceName) &&
+            string.IsNullOrEmpty((string?)rule.LocalAppPackageId) &&
+            string.IsNullOrEmpty((string?)rule.LocalUserAuthorizedList) &&
+            string.IsNullOrEmpty((string?)rule.RemoteUserAuthorizedList) &&
+            string.IsNullOrEmpty((string?)rule.RemoteMachineAuthorizedList) &&
+            rule.Interfaces is null && rule.InterfaceTypes == "All" &&
+            rule.EdgeTraversalOptions == 0 && rule.SecureFlags == 0;
+    }
+
+    private static RegistrationState GetUrlState(int port)
+    {
+        string prefix = $"http://+:{port}/";
+        string output = RunNetsh(["http", "show", "urlacl", $"url={prefix}"]);
+        return ClassifyUrlReservation(output, prefix);
+    }
+
+    internal static RegistrationState ClassifyUrlReservation(string output, string prefix)
+    {
+        // A missing reservation also returns exit code zero. Only match the
+        // invariant URL and SDDL tokens, never the translated field labels.
+        string[] fields = output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (!fields.Contains(prefix))
+        {
+            return RegistrationState.Missing;
+        }
+        return fields.Contains(UrlAcl) ? RegistrationState.Current : RegistrationState.Mismatched;
     }
 
     private static void VerifyNetworkRegistration(int port)
     {
-        RunNetsh(
-            [
-                "http",
-                "show",
-                "urlacl",
-                $"url=http://+:{port}/",
-            ]);
-        RunNetsh(
-            [
-                "advfirewall",
-                "firewall",
-                "show",
-                "rule",
-                $"name={FirewallRuleName}",
-                "verbose",
-            ]);
+        if (GetFirewallState(port) != RegistrationState.Current ||
+            GetUrlState(port) != RegistrationState.Current)
+        {
+            throw new InvalidOperationException("Wake PC network registration did not match the expected settings.");
+        }
     }
 
-    private static void DeleteNetworkRegistration(int port)
-    {
-        RunNetsh(
-            [
-                "advfirewall",
-                "firewall",
-                "delete",
-                "rule",
-                $"name={FirewallRuleName}",
-            ],
-            ignoreFailure: true);
-        RunNetsh(
-            [
-                "http",
-                "delete",
-                "urlacl",
-                $"url=http://+:{port}/",
-            ],
-            ignoreFailure: true);
-    }
+    private static void DeleteFirewall(bool ignoreFailure = false) =>
+        RunNetsh(["advfirewall", "firewall", "delete", "rule", $"name={FirewallRuleName}"], ignoreFailure);
+
+    private static void DeleteUrl(int port, bool ignoreFailure = false) =>
+        RunNetsh(["http", "delete", "urlacl", $"url=http://+:{port}/"], ignoreFailure);
 
     private static void DeleteLegacyScheduledTask()
     {
@@ -170,7 +230,7 @@ internal static class SystemRegistration
             "Another Wake PC Sleep Bridge process could not be stopped.");
     }
 
-    private static void RunNetsh(
+    private static string RunNetsh(
         IReadOnlyList<string> arguments,
         bool ignoreFailure = false) =>
         RunNative(
@@ -178,7 +238,7 @@ internal static class SystemRegistration
             arguments,
             ignoreFailure);
 
-    private static void RunNative(
+    private static string RunNative(
         string executable,
         IReadOnlyList<string> arguments,
         bool ignoreFailure)
@@ -211,7 +271,7 @@ internal static class SystemRegistration
         Task.WaitAll(standardOutput, standardError);
         if (process.ExitCode == 0 || ignoreFailure)
         {
-            return;
+            return standardOutput.Result;
         }
 
         string detail = string.Join(

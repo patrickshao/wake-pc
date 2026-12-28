@@ -26,6 +26,15 @@ class MacWakeTests(unittest.TestCase):
         self.stdout.__enter__()
         self.addCleanup(self.stdout.__exit__, None, None, None)
 
+    def test_setup_can_keep_or_clear_a_saved_broadcast(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = mac.ConfigStore(directory)
+            store.save(self.config)
+            for answer, expected in (("", "192.0.2.255"), ("-", "")):
+                with patch("builtins.input", side_effect=["", "", "", answer]):
+                    mac.configure(store)
+                self.assertEqual(store.load()["broadcast_address"], expected)
+
     def test_wake_sends_before_bridge_check_and_uses_shared_sender(self):
         events = []
         with patch.object(mac, "send_magic_packets", side_effect=lambda *a: events.append(a) or 3), \

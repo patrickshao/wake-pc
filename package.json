@@ -1,6 +1,7 @@
 {
   "name": "wake-pc",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "repository": "https://github.com/patrickshao/wake-pc",
   "description": "Wake and sleep a Windows PC from Decky, a Mac, or an agent.",
   "type": "module",
   "packageManager": "pnpm@9.15.9",
@@ -43,6 +44,7 @@
   },
   "pnpm": {
     "overrides": {
+      "@decky/rollup>@rollup/plugin-commonjs": "28.0.9",
       "brace-expansion@<2": "1.1.21",
       "brace-expansion@>=2 <3": "2.1.7"
     },

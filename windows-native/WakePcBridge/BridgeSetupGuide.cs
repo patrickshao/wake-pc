@@ -48,7 +48,7 @@ public static class BridgeSetupGuide
             return;
         }
 
-        BridgeCredentials.LoadOrMigrate(configPath);
+        PrepareProfile(configPath);
         using var form = new SetupGuideForm(configPath);
         using var activationTimer = new System.Windows.Forms.Timer { Interval = 100 };
         activationTimer.Tick += (_, _) =>
@@ -61,6 +61,13 @@ public static class BridgeSetupGuide
         };
         activationTimer.Start();
         form.ShowDialog();
+    }
+
+    internal static void PrepareProfile(string configPath)
+    {
+        // The Start menu shortcut can run before the first tray launch.
+        BridgeConfig.LoadOrCreate(configPath, out _);
+        BridgeCredentials.LoadOrMigrate(configPath);
     }
 
     internal static BridgeNetworkAddress? SelectWiredAddress(
@@ -184,6 +191,7 @@ public static class BridgeSetupGuide
             "5. Save and test\r\n" +
             "Save this PC here, put it to sleep, and try Wake PC.\r\n\r\n" +
             "Optional: enable Sleep PC\r\n" +
+            "Start Wake PC Companion from Start if the tray icon is missing. " +
             "Choose Pair for Sleep. Enter the code in Decky, or run wake-pc pair on your Mac.";
     }
 
@@ -486,7 +494,7 @@ public static class BridgeSetupGuide
             try
             {
                 BridgeCredentials credentials =
-                    BridgeCredentials.EnsureActivePairingCode(_configPath);
+                    BridgeCredentials.IssuePairingCode(_configPath);
                 DateTimeOffset expires = DateTimeOffset
                     .FromUnixTimeSeconds(credentials.PairingExpiresUtc)
                     .ToLocalTime();
@@ -495,7 +503,8 @@ public static class BridgeSetupGuide
                     $"Pairing code: {credentials.PairingCode}\n\n" +
                     "Decky: Wake PC → Sleep PC → Pair for Sleep.\n" +
                     "Mac: run wake-pc pair.\n\n" +
-                    $"This one-time code expires at {expires:t}.",
+                    $"This code replaces any previous code and expires at {expires:t}.\n" +
+                    "If the tray icon is missing, start Wake PC Companion from Start.",
                     "Pair Wake PC",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);

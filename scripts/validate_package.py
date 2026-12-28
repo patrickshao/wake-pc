@@ -156,6 +156,8 @@ def main() -> None:
             raise SystemExit("Package must contain exactly one wake-pc/ root")
 
         metadata = json.loads(package.read("wake-pc/package.json"))
+        if metadata.get("repository") != "https://github.com/patrickshao/wake-pc":
+            raise SystemExit("Missing or incorrect DeckyHub repository in wake-pc/package.json")
         expected_name = f"wake-pc-v{metadata['version']}.zip"
         if archive.name != expected_name:
             raise SystemExit(

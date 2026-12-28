@@ -1,5 +1,6 @@
 """Exercise release archive validation, including regressions in shipped source."""
 
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -18,6 +19,27 @@ spec.loader.exec_module(validator)
 
 
 class PackageTests(unittest.TestCase):
+    def test_release_rejects_stale_latest_even_with_matching_checksum(self):
+        version = json.loads((ROOT / "package.json").read_text())["version"]
+        bridge = (ROOT / "windows-native/version.txt").read_text().strip()
+        with tempfile.TemporaryDirectory() as directory:
+            for name in (
+                f"wake-pc-v{version}.zip", "wake-pc-latest.zip",
+                f"wake-pc-sleep-bridge-v{bridge}-setup.exe",
+                "wake-pc-sleep-bridge-latest-setup.exe",
+            ):
+                data = b"old" if name == "wake-pc-latest.zip" else b"current"
+                Path(directory, name).write_bytes(data)
+                Path(directory, name + ".sha256").write_text(
+                    f"{hashlib.sha256(data).hexdigest()}  {name}\n", encoding="ascii"
+                )
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/validate_release.py"), directory],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("wake-pc-latest.zip does not match", result.stderr)
+
     def test_checksum_sidecar_uses_exact_download_name(self):
         with tempfile.TemporaryDirectory() as directory:
             download = Path(directory) / "wake-pc-latest.zip"
@@ -33,7 +55,8 @@ class PackageTests(unittest.TestCase):
                 sidecar.read_text(),
             )
 
-    def validate(self, *, omitted=None, flags=None, extra=None, sources=None, main_py=None, static=False):
+    def validate(self, *, omitted=None, flags=None, extra=None, sources=None, main_py=None,
+                 static=False, metadata=None):
         version = json.loads((ROOT / "package.json").read_text())["version"]
         with tempfile.TemporaryDirectory() as directory:
             archive = Path(directory) / f"wake-pc-v{version}.zip"
@@ -44,6 +67,8 @@ class PackageTests(unittest.TestCase):
                     relative = name.removeprefix("wake-pc/")
                     source = ROOT / relative.removeprefix("source/")
                     contents = source.read_bytes() if source.is_file() else b"fixture"
+                    if name == "wake-pc/package.json" and metadata is not None:
+                        contents = json.dumps(metadata).encode()
                     if name == "wake-pc/plugin.json" and flags is not None:
                         manifest = json.loads(contents)
                         manifest["flags"] = flags
@@ -67,6 +92,13 @@ class PackageTests(unittest.TestCase):
         result = self.validate()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("Package validated", result.stdout)
+
+    def test_deckyhub_requires_the_correct_repository_in_the_installed_manifest(self):
+        for metadata in ({}, {"repository": "https://github.com/example/other"}):
+            with self.subTest(metadata=metadata):
+                result = self.validate(metadata=metadata, static=True)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("DeckyHub repository", result.stderr)
 
     def test_static_validation_does_not_run_packaged_code(self):
         planted = b"raise SystemExit(7)\n"

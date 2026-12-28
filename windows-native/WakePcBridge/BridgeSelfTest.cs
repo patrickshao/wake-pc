@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using RegistrationState = WakePcBridge.SystemRegistration.RegistrationState;
 
 namespace WakePcBridge;
 
@@ -14,6 +15,8 @@ public static class BridgeSelfTest
             typeof(BridgeSelfTest).Assembly.EntryPoint?.IsDefined(typeof(STAThreadAttribute), false) == true,
             "The compiled executable entry point must preserve STAThread.");
         passed.Add("compiled STA entry point for clipboard access");
+        CheckNetworkRegistration();
+        passed.Add("firewall and URL reservation matching without system changes");
         byte[] key = Convert.FromHexString(
             "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
         const long timestamp = 1784304000;
@@ -290,7 +293,7 @@ public static class BridgeSelfTest
             passed.Add("pairing format, hash, expiry, and lockout");
 
             BridgeCredentials rotated =
-                BridgeCredentials.EnsureActivePairingCode(configPath);
+                BridgeCredentials.IssuePairingCode(configPath);
             Require(
                 pairing.TryPair(
                     rotated.PairingCode,
@@ -331,7 +334,7 @@ public static class BridgeSelfTest
             passed.Add("one-success pairing disablement");
 
             BridgeCredentials additionalPairing =
-                BridgeCredentials.EnsureActivePairingCode(configPath);
+                BridgeCredentials.IssuePairingCode(configPath);
             var additionalPairingState = new PairingState(
                 additionalPairing,
                 configPath);
@@ -360,7 +363,7 @@ public static class BridgeSelfTest
                     "Additional device test credential is unavailable.");
 
             BridgeCredentials replacementPairing =
-                BridgeCredentials.EnsureActivePairingCode(configPath);
+                BridgeCredentials.IssuePairingCode(configPath);
             var replacementPairingState = new PairingState(
                 replacementPairing,
                 configPath);
@@ -463,6 +466,29 @@ public static class BridgeSelfTest
                     generatedCredentials.Config.ProtectedCredentials,
                 "Existing first-run configuration was replaced.");
             passed.Add("first-run protected pairing generation");
+
+            string guidePath = Path.Combine(temporaryDirectory, "guide-first.json");
+            BridgeSetupGuide.PrepareProfile(guidePath);
+            BridgeCredentials initial = BridgeCredentials.Load(guidePath);
+            BridgeSetupGuide.PrepareProfile(guidePath);
+            Require(BridgeCredentials.Load(guidePath).PairingCode == initial.PairingCode,
+                "Opening the guide twice replaced the active pairing code.");
+            passed.Add("setup guide before first tray launch");
+
+            var listener = new PairingState(initial, guidePath);
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                listener.TryPair("000000", now, null, out _);
+            }
+            Require(listener.TryPair(initial.PairingCode, now, null, out _) == PairingResult.Locked,
+                "The fresh profile code was not locked.");
+            BridgeCredentials renewed = BridgeCredentials.IssuePairingCode(guidePath);
+            Require(
+                listener.TryPair(initial.PairingCode, now, null, out _) == PairingResult.Incorrect &&
+                listener.TryPair(renewed.PairingCode, now, null, out _) == PairingResult.Paired,
+                "Requesting a fresh code did not recover from lockout.");
+            passed.Add("locked first-run code replaced without restarting");
         }
         finally
         {
@@ -491,6 +517,46 @@ public static class BridgeSelfTest
         Require(icon is not null && icon.Length > 0, "Application icon is missing.");
         passed.Add("embedded application icon");
         return passed;
+    }
+
+    private static void CheckNetworkRegistration()
+    {
+        const int port = BridgeConfig.DefaultPort;
+        var rule = new
+        {
+            Name = SystemRegistration.FirewallRuleName,
+            Enabled = true, Direction = 1, Action = 1, Profiles = 6, Protocol = 6,
+            LocalPorts = "47653", RemotePorts = "*", LocalAddresses = "*",
+            RemoteAddresses = "LocalSubnet", ApplicationName = "", ServiceName = "",
+            LocalAppPackageId = "", LocalUserAuthorizedList = "", RemoteUserAuthorizedList = "",
+            RemoteMachineAuthorizedList = "", Interfaces = (object?)null, InterfaceTypes = "All",
+            EdgeTraversalOptions = 0, SecureFlags = 0,
+        };
+        var other = rule with { Name = "Another app" };
+        static RegistrationState Classify(params object[] rules) =>
+            SystemRegistration.ClassifyFirewallRules(rules, port);
+
+        Require(Classify(other) == RegistrationState.Missing, "Unrelated firewall rule matched.");
+        Require(Classify(other, rule) == RegistrationState.Current, "Valid firewall rule rejected.");
+        Require(Classify(rule, rule) == RegistrationState.Mismatched, "Duplicate rules accepted.");
+        foreach (var changed in new[]
+        {
+            rule with { Enabled = false }, rule with { Direction = 2 }, rule with { Action = 0 },
+            rule with { Profiles = 7 }, rule with { Protocol = 17 }, rule with { LocalPorts = "*" },
+            rule with { RemoteAddresses = "*" }, rule with { RemotePorts = "443" },
+            rule with { InterfaceTypes = "Lan" }, rule with { EdgeTraversalOptions = 1 },
+            rule with { ApplicationName = "another.exe" },
+        })
+        {
+            Require(Classify(changed) == RegistrationState.Mismatched, "Incorrect firewall scope accepted.");
+        }
+
+        const string prefix = "http://+:47653/";
+        Require(SystemRegistration.ClassifyUrlReservation("No entries", prefix) == RegistrationState.Missing &&
+            SystemRegistration.ClassifyUrlReservation($"URL: {prefix}\r\n SDDL: D:(A;;GX;;;BU) ", prefix) ==
+                RegistrationState.Current &&
+            SystemRegistration.ClassifyUrlReservation($"URL: {prefix}\n SDDL: D:(A;;GX;;;BA)", prefix) ==
+                RegistrationState.Mismatched, "Incorrect HTTP.sys reservation classification.");
     }
 
     private static void Require(bool condition, string message)

@@ -13,7 +13,7 @@ remote shell, process manager, or PC-control service.
 3. Open **Setup & status…**. Its **Status** tab shows the MAC address and PC address
    needed by Decky; **How to set up** provides the short wired-network checklist.
 4. The tray menu reports whether Sleep PC is enabled. Open **Setup & status…**, then
-   choose **Pair for Sleep…** or **Pair another for Sleep…** to view or renew the
+   choose **Pair for Sleep…** or **Pair another for Sleep…** for a fresh
    code. In Wake PC, open the
    **Sleep PC** section, enter it, and select **Pair for Sleep**. A new
    client-specific credential transfers and is stored automatically.
@@ -73,8 +73,9 @@ of creating an orphan credential. A new client omits this header. While a code i
 active, the bridge stores the code, its
 SHA-256 hash, and expiry inside the same current-user DPAPI-protected payload as the
 device registry. It accepts no more than ten incorrect attempts and removes the
-active code and hash after the first successful exchange. Expired codes are
-replaced from **Pair for Sleep…** or **Pair another for Sleep…**. A successful JSON
+active code and hash after the first successful exchange. Each press of
+**Pair for Sleep…** or **Pair another for Sleep…** replaces the previous code,
+including a locked one, and starts a new 30-minute window. A successful JSON
 response contains a random device ID and a newly generated 256-bit key. Decky stores
 both as mode `0600` configuration and never exposes either to the frontend. The
 response also includes the nonsecret bridge version.

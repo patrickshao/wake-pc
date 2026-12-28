@@ -135,7 +135,7 @@ class SleepBridgeSourceTests(unittest.TestCase):
             "RandomNumberGenerator.GetBytes(32)",
             "RandomNumberGenerator",
             "pairing_code",
-            "EnsureActivePairingCode",
+            "IssuePairingCode",
             "Pair for Sleep…",
             "Pair another for Sleep…",
             "Advanced diagnostics…",
@@ -213,11 +213,14 @@ class SleepBridgeSourceTests(unittest.TestCase):
             '"unconfigure-system"',
             '"netsh.exe"',
             '"urlacl"',
-            '"sddl=D:(A;;GX;;;BU)"',
+            'UrlAcl = "D:(A;;GX;;;BU)"',
+            '"sddl={UrlAcl}"',
             '"remoteip=LocalSubnet"',
             '"profile=private,public"',
             "VerifyNetworkRegistration",
-            "DeleteNetworkRegistration",
+            "HNetCfg.FwPolicy2",
+            "ClassifyFirewallRules",
+            "ClassifyUrlReservation",
             "RequireAdministrator",
         ):
             with self.subTest(marker=marker):
@@ -324,7 +327,7 @@ class SleepBridgeSourceTests(unittest.TestCase):
         self.assertIn("windows-latest", self.workflow)
         self.assertIn("global-json-file: global.json", self.workflow)
         sdk = json.loads(Path("global.json").read_text())["sdk"]
-        self.assertEqual("10.0.302", sdk["version"])
+        self.assertEqual("10.0.405", sdk["version"])
         self.assertEqual("disable", sdk["rollForward"])
         self.assertIn("wake-pc-sleep-bridge-windows-unsigned", self.workflow)
 

@@ -164,7 +164,7 @@ internal static class Program
             passed.Add("authenticated loopback sleep with fake power");
 
             BridgeCredentials nextPairing =
-                BridgeCredentials.EnsureActivePairingCode(configPath);
+                BridgeCredentials.IssuePairingCode(configPath);
             using HttpRequestMessage pairAnother = EmptyPost("v1/pair");
             pairAnother.Headers.Add(
                 "X-Wake-PC-Pairing-Code",
@@ -318,7 +318,7 @@ internal static class Program
             passed.Add("duplicate listener isolation");
 
             BridgeCredentials replacementPairing =
-                BridgeCredentials.EnsureActivePairingCode(configPath);
+                BridgeCredentials.IssuePairingCode(configPath);
             using HttpRequestMessage replacePairing = EmptyPost("v1/pair");
             replacePairing.Headers.Add(
                 "X-Wake-PC-Pairing-Code",
@@ -356,7 +356,7 @@ internal static class Program
             passed.Add("same-client loopback credential replacement");
 
             BridgeCredentials legacyClientPairing =
-                BridgeCredentials.EnsureActivePairingCode(configPath);
+                BridgeCredentials.IssuePairingCode(configPath);
             using HttpRequestMessage legacyClientPair = EmptyPost("v1/pair");
             legacyClientPair.Headers.Add(
                 "X-Wake-PC-Pairing-Code",
